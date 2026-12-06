@@ -1,0 +1,21 @@
+CREATE FUNCTION public.primo_validate_sale_scope() RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$ BEGIN IF public.primo_role()='Manager' AND EXISTS(SELECT 1 FROM jsonb_array_elements(NEW.items) item WHERE NOT EXISTS(SELECT 1 FROM public.products p WHERE p.id=item->>'productId' AND p.location=NEW.location)) THEN RAISE EXCEPTION 'Sale products must belong to the assigned sale branch' USING ERRCODE='42501'; END IF; RETURN NEW; END $$;
+CREATE TRIGGER validate_sale_scope BEFORE INSERT OR UPDATE ON public.sales FOR EACH ROW EXECUTE FUNCTION public.primo_validate_sale_scope();
+DO $$ DECLARE uid uuid; w jsonb; blocked boolean; BEGIN SELECT user_id INTO uid FROM public.user_roles WHERE role='Super Admin' LIMIT 1; IF uid IS NULL THEN RAISE EXCEPTION 'Super Admin missing'; END IF;
+BEGIN
+PERFORM set_config('request.jwt.claim.sub',uid::text,true);
+IF public.primo_role()<>'Super Admin' THEN RAISE EXCEPTION 'Super Admin role test failed'; END IF;
+UPDATE public.user_roles SET role='Admin' WHERE user_id=uid;
+w:=public.primo_workspace();
+IF EXISTS(SELECT 1 FROM jsonb_array_elements(w->'products') p WHERE p ? 'buy') OR jsonb_array_length(w->'payments')<>0 OR EXISTS(SELECT 1 FROM jsonb_array_elements(w->'transfers') t WHERE t ? 'paid') THEN RAISE EXCEPTION 'Admin financial redaction test failed'; END IF;
+UPDATE public.user_roles SET role='Manager' WHERE user_id=uid;
+INSERT INTO public.user_branch_assignments(user_id,branch_id,can_send,can_receive) VALUES(uid,'BR-EAST',false,false);
+IF NOT public.primo_location_allowed('East Market Store') OR public.primo_location_allowed('Main Branch') THEN RAISE EXCEPTION 'Manager branch test failed'; END IF;
+IF public.primo_transfer_allowed('East Market Store','send') OR public.primo_transfer_allowed('East Market Store','receive') THEN RAISE EXCEPTION 'Manager transfer permission test failed'; END IF;
+w:=public.primo_workspace();
+IF EXISTS(SELECT 1 FROM jsonb_array_elements(w->'products') p WHERE p->>'location'<>'East Market Store') OR jsonb_array_length(w->'members')<>0 THEN RAISE EXCEPTION 'Manager workspace isolation test failed'; END IF;
+blocked:=false;
+BEGIN PERFORM public.primo_set_access(uid,'Super Admin',true,'[]'); EXCEPTION WHEN insufficient_privilege THEN blocked:=true; END;
+IF NOT blocked THEN RAISE EXCEPTION 'Privilege escalation test failed'; END IF;
+RAISE EXCEPTION 'rollback_access_tests' USING ERRCODE='P0099';
+EXCEPTION WHEN SQLSTATE 'P0099' THEN RAISE NOTICE 'All access tests passed; temporary changes rolled back'; END;
+END $$;

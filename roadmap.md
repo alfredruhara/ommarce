@@ -1,0 +1,31 @@
+# Ommarce frontend roadmap
+- [x] Clear products, customers, and sales; verify empty tables and unchanged account/access counts. Preserve other records; normal product-removal audit entries were generated.
+- [x] Remove automatic input/composer focus and prevent modal/drawer/popover input autofocus; unit and isolated shared-control browser checks confirm manual taps and typing still work.
+- [ ] Verify keyboard behavior in signed-in workflows on a real phone — external Supabase session and physical phone unavailable.
+- [x] Block page zoom and synchronize supported phone status bar colors with drawer state.
+- [x] Verify zoom guards and drawer color restoration with tests and browser checks; native phone chrome and signed-in drawer interaction remain unverified.
+- [x] Restrict Manager product/browse branch choices and scope transfer sources to the current branch.
+- [x] Record immutable product/stock/transfer branch history in the database, with transaction sources.
+- [x] Refresh User Management forms and list to match Ommarce; prepare history events for future notifications only.
+- [x] Run rollback-only database tests for branch isolation, available stock, and transfer history; verify public sign-in.
+- [x] Create sign-in accounts with roles and Manager branch assignments inside User Management.
+- [x] Use assigned branch IDs for Manager navigation, including branches with no products.
+- [ ] Verify account creation and role navigation while signed in — external Supabase session unavailable.
+- [x] Enforce three roles and assigned branches in Supabase, including transfer permissions and financial restrictions.
+- [x] Connect real account role/assignment management and role-aware screens.
+- [x] Test backend restrictions and public sign-in rendering.
+- [ ] Verify signed-in user assignment and Manager transfer flows — blocked by external Supabase session access.
+- [x] Establish shared shell, design tokens, and responsive navigation.
+- [x] Build dashboard and all nine operational sections using realistic mock data.
+- [x] Wire primary frontend actions, calculations, search/filter, dialogs, and feedback.
+- [x] Verify desktop/mobile rendering and interactions.
+- [x] Adapt the shared Ommarce workspace to the uploaded visual references and display UGX throughout.
+- [x] Prevent shared-state updates from blanking Ommarce with a missing-provider error.
+- [x] Center dashboard sections in a contained body; remove shadows and match sidebar/page backgrounds.
+- [x] Convert operational page bodies to section-specific conversations with multiple session-only threads and no saved history.
+- [x] Keep the sidebar and put Users & Access and Settings under Account as traditional pages.
+- [x] Verify chat navigation, desktop/mobile layout, and preview health.
+- [x] Every recorded sale reduces stock, whatever its payment or collection status.
+- [x] Clicking a stock quantity opens that product's full stock history with running balance.
+- [x] Show product photos in product, sale, transfer and record lists.
+- [x] Date as first column plus quick date filter (today, past week, past month, specific date, custom range) in chat lists.

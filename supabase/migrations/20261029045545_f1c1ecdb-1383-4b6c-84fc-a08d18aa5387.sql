@@ -1,0 +1,10 @@
+CREATE SCHEMA IF NOT EXISTS primo_private;
+REVOKE ALL ON SCHEMA primo_private FROM PUBLIC,anon; GRANT USAGE ON SCHEMA primo_private TO authenticated;
+ALTER FUNCTION public.primo_workspace_base() SET SCHEMA primo_private;
+ALTER FUNCTION public.primo_workspace() RENAME TO primo_workspace_scoped;
+ALTER FUNCTION public.primo_workspace_scoped() SET SCHEMA primo_private;
+CREATE OR REPLACE FUNCTION primo_private.primo_workspace_scoped() RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=public AS $$ DECLARE w jsonb; r public.primo_role:=public.primo_role(); BEGIN IF r IS NULL THEN RAISE EXCEPTION 'No active role assigned' USING ERRCODE='42501'; END IF; w:=primo_private.primo_workspace_base(); w:=jsonb_set(w,'{branches}',COALESCE((SELECT jsonb_agg(CASE WHEN r='Admin' THEN jsonb_build_object('id',b.id,'name',b.name,'active',b.active) ELSE to_jsonb(b) END) FROM public.branches b WHERE r<>'Manager' OR public.primo_location_allowed(b.name)),'[]'::jsonb)); w:=w||jsonb_build_object('transfer_branches',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',b.id,'name',b.name,'active',b.active)) FROM public.branches b WHERE b.active),'[]'::jsonb),'stock_history',COALESCE((SELECT jsonb_agg(to_jsonb(h) ORDER BY h.created_at,h.id) FROM public.branch_stock_history h WHERE public.primo_location_allowed(h.location)),'[]'::jsonb)); RETURN w; END $$;
+REVOKE ALL ON FUNCTION primo_private.primo_workspace_base() FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION primo_private.primo_workspace_scoped() FROM PUBLIC,anon; GRANT EXECUTE ON FUNCTION primo_private.primo_workspace_scoped() TO authenticated;
+CREATE FUNCTION public.primo_workspace() RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public AS $$ SELECT primo_private.primo_workspace_scoped() $$;
+REVOKE ALL ON FUNCTION public.primo_workspace() FROM PUBLIC,anon; GRANT EXECUTE ON FUNCTION public.primo_workspace() TO authenticated;

@@ -1,0 +1,18 @@
+DO $$ DECLARE u uuid; w jsonb; tid text; blocked boolean; BEGIN SELECT user_id INTO u FROM public.user_roles WHERE role='Super Admin' LIMIT 1; IF u IS NULL THEN RAISE EXCEPTION 'Super Admin required for tests'; END IF;
+BEGIN PERFORM set_config('request.jwt.claim.sub',u::text,true);
+INSERT INTO public.products(id,name,code,stock,location) VALUES('TEST-HISTORY-SOURCE','History test','TEST-HISTORY-CODE',50,'East Market Store');
+IF NOT EXISTS(SELECT 1 FROM public.branch_stock_history WHERE product_id='TEST-HISTORY-SOURCE' AND type='Product created' AND stock_before=0 AND stock_after=50) THEN RAISE EXCEPTION 'Creation history test failed'; END IF;
+UPDATE public.user_roles SET role='Manager' WHERE user_id=u;
+INSERT INTO public.user_branch_assignments(user_id,branch_id,can_send,can_receive) VALUES(u,'BR-EAST',true,false) ON CONFLICT(user_id,branch_id) DO UPDATE SET can_send=true,can_receive=false;
+w:=public.primo_workspace();
+IF EXISTS(SELECT 1 FROM jsonb_array_elements(w->'branches') b WHERE b->>'name'<>'East Market Store') THEN RAISE EXCEPTION 'Manager branch exposure test failed'; END IF;
+blocked:=false; BEGIN PERFORM public.primo_create_transfer('TEST-HISTORY-SOURCE',1,'North Point','Main Branch'); EXCEPTION WHEN insufficient_privilege THEN blocked:=true; END; IF NOT blocked THEN RAISE EXCEPTION 'Source mismatch test failed'; END IF;
+blocked:=false; BEGIN PERFORM public.primo_create_transfer('TEST-HISTORY-SOURCE',51,'North Point','East Market Store'); EXCEPTION WHEN raise_exception THEN blocked:=true; END; IF NOT blocked THEN RAISE EXCEPTION 'Insufficient stock test failed'; END IF;
+tid:=public.primo_create_transfer('TEST-HISTORY-SOURCE',10,'North Point','East Market Store');
+IF (SELECT stock FROM public.products WHERE id='TEST-HISTORY-SOURCE')<>40 OR NOT EXISTS(SELECT 1 FROM public.branch_stock_history WHERE product_id='TEST-HISTORY-SOURCE' AND type='Transfer sent' AND qty=-10 AND reference_id=tid AND destination_branch='North Point') THEN RAISE EXCEPTION 'Sending history test failed'; END IF;
+PERFORM public.primo_transfer_status(tid,'In Transit');
+blocked:=false; BEGIN PERFORM public.primo_transfer_status(tid,'Received'); EXCEPTION WHEN insufficient_privilege THEN blocked:=true; END; IF NOT blocked THEN RAISE EXCEPTION 'Receiving permission test failed'; END IF;
+UPDATE public.user_roles SET role='Super Admin' WHERE user_id=u;
+PERFORM public.primo_transfer_status(tid,'Received');
+IF NOT EXISTS(SELECT 1 FROM public.products WHERE code='TEST-HISTORY-CODE' AND location='North Point' AND stock=10) OR NOT EXISTS(SELECT 1 FROM public.branch_stock_history WHERE reference_id=tid AND location='North Point' AND type='Transfer received' AND qty=10 AND source_branch='East Market Store') THEN RAISE EXCEPTION 'Receiving stock/history test failed'; END IF;
+RAISE EXCEPTION 'rollback_branch_tests' USING ERRCODE='P0099'; EXCEPTION WHEN SQLSTATE 'P0099' THEN RAISE NOTICE 'Branch and history tests passed; all test data rolled back'; END; END $$;
